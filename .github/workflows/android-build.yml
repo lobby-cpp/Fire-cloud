@@ -30,14 +30,15 @@ jobs:
 
           python3 - <<'PY'
           from pathlib import Path
-          import os, re, sys
+          import os, sys
 
           base = Path("unpacked")
           wrapper_files = list(base.rglob("gradlew"))
           if not wrapper_files:
-              candidates = list(base.rglob("settings.gradle")) + list(base.rglob("settings.gradle.kts"))
+              settings = list(base.rglob("settings.gradle")) + list(base.rglob("settings.gradle.kts"))
               print("BUILD_BLOCKER: No Gradle wrapper (gradlew) found in ProjectBest.zip.")
-              print("Settings files found:", [str(p) for p in candidates[:10]])
+              print("Settings files found:", [str(p) for p in settings[:10]])
+              print("Top-level extracted entries:", [p.name for p in base.iterdir()])
               sys.exit(2)
 
           project_root = None
@@ -67,36 +68,56 @@ jobs:
                       text_parts.append(p.read_text(encoding="utf-8", errors="ignore"))
                   except Exception:
                       pass
-          all_text = "\\n".join(text_parts)
+          all_text = "\n".join(text_parts)
 
-          agp_match = re.search(
-              r"""com\\.android\\.tools\\.build:gradle:([0-9]+(?:\\.[0-9]+){1,2})""",
-              all_text
-          )
-          if not agp_match:
-              agp_match = re.search(
-                  r"""com\\.android\\.application.*?version\\s+["']([0-9]+(?:\\.[0-9]+){1,2})["']""",
-                  all_text, re.S
-              )
-          agp = agp_match.group(1) if agp_match else "not detected"
-          major = int(agp.split(".")[0]) if agp != "not detected" else 0
+          agp = "not detected"
+          agp_marker = "com.android.tools.build:gradle:"
+          if agp_marker in all_text:
+              tail = all_text.split(agp_marker, 1)[1].lstrip(" \\t=:'\"")
+              agp = ""
+              for char in tail:
+                  if char.isdigit() or char == ".":
+                      agp += char
+                  else:
+                      break
+          elif "com.android.application" in all_text:
+              tail = all_text.split("com.android.application", 1)[1]
+              if "version" in tail:
+                  tail = tail.split("version", 1)[1].lstrip(" \\t=:'\"")
+                  agp = ""
+                  for char in tail:
+                      if char.isdigit() or char == ".":
+                          agp += char
+                      else:
+                          break
+                  if not agp:
+                      agp = "not detected"
+
+          major_text = agp.split(".")[0] if agp != "not detected" else "0"
+          major = int(major_text) if major_text.isdigit() else 0
           java_version = "17" if major >= 8 else "11"
 
           wrapper_props = project_root / "gradle/wrapper/gradle-wrapper.properties"
           gradle_version = "not detected"
           if wrapper_props.exists():
               wrapper_text = wrapper_props.read_text(encoding="utf-8", errors="ignore")
-              m = re.search(
-                  r"""gradle-([0-9]+(?:\\.[0-9]+){1,2})-(?:all|bin)\\.zip""",
-                  wrapper_text
-              )
-              if m:
-                  gradle_version = m.group(1)
+              if "gradle-" in wrapper_text:
+                  tail = wrapper_text.split("gradle-", 1)[1]
+                  gradle_version = tail.split("-", 1)[0]
 
           compile_sdk = ""
-          m = re.search(r"""compileSdk(?:Version)?\\s*(?:=\\s*)?(\\d+)""", all_text)
-          if m:
-              compile_sdk = m.group(1)
+          for marker in ("compileSdkVersion", "compileSdk"):
+              if marker in all_text:
+                  tail = all_text.split(marker, 1)[1].lstrip(" \\t=:")
+                  digits = ""
+                  for char in tail:
+                      if char.isdigit():
+                          digits += char
+                      else:
+                          break
+                  if digits:
+                      compile_sdk = digits
+                      break
 
           app_gradle = (
               (project_root / "app/build.gradle").exists()
@@ -111,9 +132,9 @@ jobs:
           print("APP_MODULE_FOUND:", app_gradle)
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write("project_dir=" + str(project_root) + "\\n")
-              out.write("java_version=" + java_version + "\\n")
-              out.write("compile_sdk=" + compile_sdk + "\\n")
+              out.write("project_dir=" + str(project_root) + "\n")
+              out.write("java_version=" + java_version + "\n")
+              out.write("compile_sdk=" + compile_sdk + "\n")
           PY
 
       - name: Set up Java
