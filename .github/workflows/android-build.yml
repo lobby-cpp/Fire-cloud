@@ -1,0 +1,136 @@
+name: Fire Cloud Android Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/android-build.yml'
+      - 'ProjectBest.zip'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Extract and inspect Android project
+        id: inspect
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f ProjectBest.zip
+          mkdir -p unpacked
+          unzip -q ProjectBest.zip -d unpacked
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re, sys
+
+          base = Path("unpacked")
+          wrapper_files = list(base.rglob("gradlew"))
+          if not wrapper_files:
+              candidates = list(base.rglob("settings.gradle")) + list(base.rglob("settings.gradle.kts"))
+              print("BUILD_BLOCKER: No Gradle wrapper (gradlew) found in ProjectBest.zip.")
+              print("Settings files found:", [str(p) for p in candidates[:10]])
+              sys.exit(2)
+
+          project_root = None
+          for wrapper in wrapper_files:
+              parent = wrapper.parent
+              if (parent / "settings.gradle").exists() or (parent / "settings.gradle.kts").exists():
+                  project_root = parent
+                  break
+          if project_root is None:
+              project_root = wrapper_files[0].parent
+
+          files = []
+          for pattern in ("settings.gradle", "settings.gradle.kts", "build.gradle",
+                          "build.gradle.kts", "gradle/wrapper/gradle-wrapper.properties",
+                          "app/build.gradle", "app/build.gradle.kts"):
+              p = project_root / pattern
+              if p.exists():
+                  files.append(str(p.relative_to(base)))
+
+          text_parts = []
+          for p in project_root.rglob("*"):
+              if p.is_file() and p.name in ("build.gradle", "build.gradle.kts", "settings.gradle",
+                                             "settings.gradle.kts", "gradle-wrapper.properties"):
+                  try:
+                      text_parts.append(p.read_text(encoding="utf-8", errors="ignore"))
+                  except Exception:
+                      pass
+          all_text = "\\n".join(text_parts)
+
+          agp_match = re.search(r'com\\.android\\.tools\\.build:gradle:([0-9]+(?:\\.[0-9]+){1,2})', all_text)
+          if not agp_match:
+              agp_match = re.search(r'id\\s*\\(?["\\']com\\.android\\.application["\\']\\)?\\s+version\\s+["\\']([0-9]+(?:\\.[0-9]+){1,2})', all_text)
+          agp = agp_match.group(1) if agp_match else "not detected"
+          major = int(agp.split(".")[0]) if agp != "not detected" else 0
+          java_version = "17" if major >= 8 else "11"
+
+          wrapper_props = project_root / "gradle/wrapper/gradle-wrapper.properties"
+          gradle_version = "not detected"
+          if wrapper_props.exists():
+              m = re.search(r'gradle-([0-9]+(?:\\.[0-9]+){1,2})-(?:all|bin)\\.zip',
+                            wrapper_props.read_text(encoding="utf-8", errors="ignore"))
+              if m:
+                  gradle_version = m.group(1)
+
+          compile_sdk = ""
+          m = re.search(r'compileSdk(?:Version)?\\s*(?:=\\s*)?(\\d+)', all_text)
+          if m:
+              compile_sdk = m.group(1)
+
+          app_gradle = (project_root / "app/build.gradle").exists() or (project_root / "app/build.gradle.kts").exists()
+          print("ANDROID_PROJECT_ROOT:", project_root)
+          print("PROJECT_FILES:", files)
+          print("ANDROID_GRADLE_PLUGIN:", agp)
+          print("GRADLE_WRAPPER_VERSION:", gradle_version)
+          print("COMPILE_SDK:", compile_sdk or "not detected")
+          print("APP_MODULE_FOUND:", app_gradle)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("project_dir=" + str(project_root) + "\\n")
+              out.write("java_version=" + java_version + "\\n")
+              out.write("compile_sdk=" + compile_sdk + "\\n")
+          PY
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.inspect.outputs.java_version }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform
+        if: ${{ steps.inspect.outputs.compile_sdk != '' }}
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-${{ steps.inspect.outputs.compile_sdk }}"
+
+      - name: Build debug APK
+        working-directory: ${{ steps.inspect.outputs.project_dir }}
+        shell: bash
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Upload APK and build reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fire-cloud-android-build
+          path: |
+            unpacked/**/build/outputs/apk/**/*.apk
+            unpacked/**/build/reports/**
+          if-no-files-found: warn
+          retention-days: 7
