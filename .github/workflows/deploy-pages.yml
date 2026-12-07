@@ -43,7 +43,8 @@ jobs:
           APK="$(find /tmp/firecloud-artifact -type f -name 'app-debug.apk' | head -n 1)"
           test -n "$APK"
           cp "$APK" public/downloads/FireCloud-Bundles.apk
-          cp assets/app-previews.jpg public/assets/app-previews.jpg
+          cp assets/fire-cloud-mark.svg public/assets/fire-cloud-mark.svg
+          cp assets/favicon.svg public/assets/favicon.svg
           echo "APK size: $(du -h public/downloads/FireCloud-Bundles.apk | cut -f1)"
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
