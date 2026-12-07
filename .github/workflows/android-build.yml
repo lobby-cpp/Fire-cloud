@@ -172,9 +172,11 @@ jobs:
 
           // FCB_RTDB_MINSDK21_COMPATIBILITY
           // Firebase Realtime Database 22.x requires Android API 23.
-          // Keep this app's existing minSdk 21 by using RTDB 21.0.0.
+          // Keep this app's existing minSdk 21 by using Firebase SDK versions
+          // that support API 21.
           configurations.configureEach {
               resolutionStrategy.force "com.google.firebase:firebase-database:21.0.0"
+              resolutionStrategy.force "com.google.firebase:firebase-common:21.0.0"
           }
           """
               app_file.write_text(source, encoding="utf-8")
