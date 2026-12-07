@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/android-build.yml'
       - 'ProjectBest.zip'
+      - 'assets/fire-cloud-launcher-72.b64'
 
 permissions:
   contents: read
@@ -191,6 +192,27 @@ jobs:
 
           app_file.write_text(source, encoding="utf-8")
           print("Applied Firebase minSdk 21 compatibility and SwipeRefreshLayout dependency to the temporary build copy.")
+          PY
+
+      - name: Install Fire Cloud launcher icon
+        working-directory: ${{ steps.inspect.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/res/mipmap-xhdpi
+          base64 --decode "$GITHUB_WORKSPACE/assets/fire-cloud-launcher-72.b64" > app/src/main/res/mipmap-xhdpi/ic_launcher.png
+          file app/src/main/res/mipmap-xhdpi/ic_launcher.png
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+          p = Path("app/src/main/res/mipmap-xhdpi/ic_launcher.png")
+          data = p.read_bytes()
+          if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+              raise SystemExit("Launcher icon is not a valid PNG.")
+          width, height = struct.unpack(">II", data[16:24])
+          if width != 72 or height != 72:
+              raise SystemExit("Unexpected launcher icon dimensions: %sx%s" % (width, height))
+          print("Installed Fire Cloud launcher icon: %sx%s" % (width, height))
           PY
 
       - name: Fix missing Android application classes in manifest
