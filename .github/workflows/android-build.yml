@@ -67,9 +67,9 @@ jobs:
                       pass
           all_text = "\\n".join(text_parts)
 
-          agp_match = re.search(r'com\\.android\\.tools\\.build:gradle:([0-9]+(?:\\.[0-9]+){1,2})', all_text)
+          agp_match = re.search(r"com\\.android\\.tools\\.build:gradle:([0-9]+(?:\\.[0-9]+){1,2})", all_text)
           if not agp_match:
-              agp_match = re.search(r'id\\s*\\(?["\\']com\\.android\\.application["\\']\\)?\\s+version\\s+["\\']([0-9]+(?:\\.[0-9]+){1,2})', all_text)
+              agp_match = re.search(r"com\\.android\\.application.*?version\\s*[\"']([0-9]+(?:\\.[0-9]+){1,2})[\"']", all_text, re.S)
           agp = agp_match.group(1) if agp_match else "not detected"
           major = int(agp.split(".")[0]) if agp != "not detected" else 0
           java_version = "17" if major >= 8 else "11"
@@ -77,13 +77,13 @@ jobs:
           wrapper_props = project_root / "gradle/wrapper/gradle-wrapper.properties"
           gradle_version = "not detected"
           if wrapper_props.exists():
-              m = re.search(r'gradle-([0-9]+(?:\\.[0-9]+){1,2})-(?:all|bin)\\.zip',
+              m = re.search(r"gradle-([0-9]+(?:\\.[0-9]+){1,2})-(?:all|bin)\\.zip",
                             wrapper_props.read_text(encoding="utf-8", errors="ignore"))
               if m:
                   gradle_version = m.group(1)
 
           compile_sdk = ""
-          m = re.search(r'compileSdk(?:Version)?\\s*(?:=\\s*)?(\\d+)', all_text)
+          m = re.search(r"compileSdk(?:Version)?\\s*(?:=\\s*)?(\\d+)", all_text)
           if m:
               compile_sdk = m.group(1)
 
