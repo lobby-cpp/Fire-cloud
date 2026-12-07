@@ -1,0 +1,52 @@
+name: Publish Fire Cloud landing page
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'assets/**'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Prepare website and APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p public/assets public/downloads
+          cp index.html public/index.html
+          # Download the verified APK build artifact and publish the APK file.
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16048478069/zip" -o /tmp/firecloud-artifact.zip
+          mkdir -p /tmp/firecloud-artifact
+          unzip -q /tmp/firecloud-artifact.zip -d /tmp/firecloud-artifact
+          APK="$(find /tmp/firecloud-artifact -type f -name 'app-debug.apk' | head -n 1)"
+          test -n "$APK"
+          cp "$APK" public/downloads/FireCloud-Bundles.apk
+          cp assets/app-previews.jpg public/assets/app-previews.jpg
+          echo "APK size: $(du -h public/downloads/FireCloud-Bundles.apk | cut -f1)"
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
