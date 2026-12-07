@@ -49,27 +49,35 @@ jobs:
           if project_root is None:
               project_root = wrapper_files[0].parent
 
-          files = []
-          for pattern in ("settings.gradle", "settings.gradle.kts", "build.gradle",
-                          "build.gradle.kts", "gradle/wrapper/gradle-wrapper.properties",
-                          "app/build.gradle", "app/build.gradle.kts"):
-              p = project_root / pattern
-              if p.exists():
-                  files.append(str(p.relative_to(base)))
+          expected = (
+              "settings.gradle", "settings.gradle.kts", "build.gradle",
+              "build.gradle.kts", "gradle/wrapper/gradle-wrapper.properties",
+              "app/build.gradle", "app/build.gradle.kts"
+          )
+          files = [str((project_root / name).relative_to(base))
+                   for name in expected if (project_root / name).exists()]
 
           text_parts = []
           for p in project_root.rglob("*"):
-              if p.is_file() and p.name in ("build.gradle", "build.gradle.kts", "settings.gradle",
-                                             "settings.gradle.kts", "gradle-wrapper.properties"):
+              if p.is_file() and p.name in (
+                  "build.gradle", "build.gradle.kts", "settings.gradle",
+                  "settings.gradle.kts", "gradle-wrapper.properties"
+              ):
                   try:
                       text_parts.append(p.read_text(encoding="utf-8", errors="ignore"))
                   except Exception:
                       pass
           all_text = "\\n".join(text_parts)
 
-          agp_match = re.search(r"com\\.android\\.tools\\.build:gradle:([0-9]+(?:\\.[0-9]+){1,2})", all_text)
+          agp_match = re.search(
+              r"""com\\.android\\.tools\\.build:gradle:([0-9]+(?:\\.[0-9]+){1,2})""",
+              all_text
+          )
           if not agp_match:
-              agp_match = re.search(r"com\\.android\\.application.*?version\\s*[\"']([0-9]+(?:\\.[0-9]+){1,2})[\"']", all_text, re.S)
+              agp_match = re.search(
+                  r"""com\\.android\\.application.*?version\\s+["']([0-9]+(?:\\.[0-9]+){1,2})["']""",
+                  all_text, re.S
+              )
           agp = agp_match.group(1) if agp_match else "not detected"
           major = int(agp.split(".")[0]) if agp != "not detected" else 0
           java_version = "17" if major >= 8 else "11"
@@ -77,17 +85,24 @@ jobs:
           wrapper_props = project_root / "gradle/wrapper/gradle-wrapper.properties"
           gradle_version = "not detected"
           if wrapper_props.exists():
-              m = re.search(r"gradle-([0-9]+(?:\\.[0-9]+){1,2})-(?:all|bin)\\.zip",
-                            wrapper_props.read_text(encoding="utf-8", errors="ignore"))
+              wrapper_text = wrapper_props.read_text(encoding="utf-8", errors="ignore")
+              m = re.search(
+                  r"""gradle-([0-9]+(?:\\.[0-9]+){1,2})-(?:all|bin)\\.zip""",
+                  wrapper_text
+              )
               if m:
                   gradle_version = m.group(1)
 
           compile_sdk = ""
-          m = re.search(r"compileSdk(?:Version)?\\s*(?:=\\s*)?(\\d+)", all_text)
+          m = re.search(r"""compileSdk(?:Version)?\\s*(?:=\\s*)?(\\d+)""", all_text)
           if m:
               compile_sdk = m.group(1)
 
-          app_gradle = (project_root / "app/build.gradle").exists() or (project_root / "app/build.gradle.kts").exists()
+          app_gradle = (
+              (project_root / "app/build.gradle").exists()
+              or (project_root / "app/build.gradle.kts").exists()
+          )
+
           print("ANDROID_PROJECT_ROOT:", project_root)
           print("PROJECT_FILES:", files)
           print("ANDROID_GRADLE_PLUGIN:", agp)
