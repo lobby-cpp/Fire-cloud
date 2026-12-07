@@ -34,29 +34,25 @@ jobs:
 
           base = Path("unpacked")
           wrapper_files = list(base.rglob("gradlew"))
-          if not wrapper_files:
-              settings = list(base.rglob("settings.gradle")) + list(base.rglob("settings.gradle.kts"))
-              print("BUILD_BLOCKER: No Gradle wrapper (gradlew) found in ProjectBest.zip.")
-              print("Settings files found:", [str(p) for p in settings[:10]])
-              print("Top-level extracted entries:", [p.name for p in base.iterdir()])
+          settings_files = list(base.rglob("settings.gradle")) + list(base.rglob("settings.gradle.kts"))
+
+          if wrapper_files:
+              project_root = None
+              for wrapper in wrapper_files:
+                  parent = wrapper.parent
+                  if (parent / "settings.gradle").exists() or (parent / "settings.gradle.kts").exists():
+                      project_root = parent
+                      break
+              if project_root is None:
+                  project_root = wrapper_files[0].parent
+              use_wrapper = True
+          elif settings_files:
+              project_root = settings_files[0].parent
+              use_wrapper = False
+          else:
+              print("BUILD_BLOCKER: No Gradle wrapper or settings.gradle found in ProjectBest.zip.")
+              print("Extracted entries:", [p.name for p in base.iterdir()])
               sys.exit(2)
-
-          project_root = None
-          for wrapper in wrapper_files:
-              parent = wrapper.parent
-              if (parent / "settings.gradle").exists() or (parent / "settings.gradle.kts").exists():
-                  project_root = parent
-                  break
-          if project_root is None:
-              project_root = wrapper_files[0].parent
-
-          expected = (
-              "settings.gradle", "settings.gradle.kts", "build.gradle",
-              "build.gradle.kts", "gradle/wrapper/gradle-wrapper.properties",
-              "app/build.gradle", "app/build.gradle.kts"
-          )
-          files = [str((project_root / name).relative_to(base))
-                   for name in expected if (project_root / name).exists()]
 
           text_parts = []
           for p in project_root.rglob("*"):
@@ -70,71 +66,85 @@ jobs:
                       pass
           all_text = "\n".join(text_parts)
 
-          agp = "not detected"
-          agp_marker = "com.android.tools.build:gradle:"
-          if agp_marker in all_text:
-              tail = all_text.split(agp_marker, 1)[1].lstrip(" \\t=:'\"")
-              agp = ""
+          def read_version_after(text, marker):
+              if marker not in text:
+                  return ""
+              tail = text.split(marker, 1)[1].lstrip(" \\t=:'\"")
+              value = ""
               for char in tail:
                   if char.isdigit() or char == ".":
-                      agp += char
+                      value += char
                   else:
                       break
-          elif "com.android.application" in all_text:
+              return value
+
+          agp = read_version_after(all_text, "com.android.tools.build:gradle:")
+          if not agp and "com.android.application" in all_text:
               tail = all_text.split("com.android.application", 1)[1]
-              if "version" in tail:
-                  tail = tail.split("version", 1)[1].lstrip(" \\t=:'\"")
-                  agp = ""
-                  for char in tail:
-                      if char.isdigit() or char == ".":
-                          agp += char
-                      else:
-                          break
-                  if not agp:
-                      agp = "not detected"
+              agp = read_version_after(tail, "version")
+          if not agp:
+              agp = "not detected"
 
-          major_text = agp.split(".")[0] if agp != "not detected" else "0"
-          major = int(major_text) if major_text.isdigit() else 0
-          java_version = "17" if major >= 8 else "11"
+          java_version = "11"
+          gradle_version = "7.6.4"
 
-          wrapper_props = project_root / "gradle/wrapper/gradle-wrapper.properties"
-          gradle_version = "not detected"
-          if wrapper_props.exists():
-              wrapper_text = wrapper_props.read_text(encoding="utf-8", errors="ignore")
-              if "gradle-" in wrapper_text:
-                  tail = wrapper_text.split("gradle-", 1)[1]
-                  gradle_version = tail.split("-", 1)[0]
+          if agp != "not detected":
+              parts = agp.split(".")
+              major = int(parts[0]) if parts[0].isdigit() else 0
+              minor = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+
+              if major >= 9:
+                  java_version = "17"
+                  gradle_version = "9.1.0"
+              elif major >= 8:
+                  java_version = "17"
+                  gradle_map = {
+                      0: "8.0.2", 1: "8.0.2", 2: "8.2.1",
+                      3: "8.4", 4: "8.6", 5: "8.7",
+                      6: "8.7", 7: "8.9", 8: "8.10.2",
+                      9: "8.11.1", 10: "8.11.1", 11: "8.13"
+                  }
+                  gradle_version = gradle_map.get(minor, "8.7")
+              elif major == 7:
+                  java_version = "11"
+                  gradle_map = {
+                      0: "7.0.2", 1: "7.2.1", 2: "7.3.3",
+                      3: "7.4", 4: "7.5.1"
+                  }
+                  gradle_version = gradle_map.get(minor, "7.5.1")
+              elif major >= 4:
+                  java_version = "11"
+                  gradle_version = "6.7.1" if major == 4 else "7.0.2"
 
           compile_sdk = ""
           for marker in ("compileSdkVersion", "compileSdk"):
-              if marker in all_text:
-                  tail = all_text.split(marker, 1)[1].lstrip(" \\t=:")
-                  digits = ""
-                  for char in tail:
-                      if char.isdigit():
-                          digits += char
-                      else:
-                          break
-                  if digits:
-                      compile_sdk = digits
-                      break
+              value = read_version_after(all_text, marker)
+              if value:
+                  compile_sdk = value
+                  break
 
+          build_tools = read_version_after(all_text, "buildToolsVersion")
           app_gradle = (
               (project_root / "app/build.gradle").exists()
               or (project_root / "app/build.gradle.kts").exists()
           )
 
           print("ANDROID_PROJECT_ROOT:", project_root)
-          print("PROJECT_FILES:", files)
+          print("GRADLE_WRAPPER_PRESENT:", use_wrapper)
           print("ANDROID_GRADLE_PLUGIN:", agp)
-          print("GRADLE_WRAPPER_VERSION:", gradle_version)
+          print("CLOUD_GRADLE_VERSION:", gradle_version)
+          print("JAVA_VERSION:", java_version)
           print("COMPILE_SDK:", compile_sdk or "not detected")
+          print("BUILD_TOOLS:", build_tools or "managed by Android Gradle Plugin")
           print("APP_MODULE_FOUND:", app_gradle)
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write("project_dir=" + str(project_root) + "\n")
               out.write("java_version=" + java_version + "\n")
+              out.write("gradle_version=" + gradle_version + "\n")
               out.write("compile_sdk=" + compile_sdk + "\n")
+              out.write("build_tools=" + build_tools + "\n")
+              out.write("use_wrapper=" + ("true" if use_wrapper else "false") + "\n")
           PY
 
       - name: Set up Java
@@ -143,22 +153,36 @@ jobs:
           distribution: temurin
           java-version: ${{ steps.inspect.outputs.java_version }}
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ steps.inspect.outputs.gradle_version }}
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK platform
-        if: ${{ steps.inspect.outputs.compile_sdk != '' }}
+      - name: Install Android SDK packages
         shell: bash
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-${{ steps.inspect.outputs.compile_sdk }}"
+          sdkmanager "platform-tools"
+          if [ -n "${{ steps.inspect.outputs.compile_sdk }}" ]; then
+            sdkmanager "platforms;android-${{ steps.inspect.outputs.compile_sdk }}"
+          fi
+          if [ -n "${{ steps.inspect.outputs.build_tools }}" ]; then
+            sdkmanager "build-tools;${{ steps.inspect.outputs.build_tools }}"
+          fi
 
       - name: Build debug APK
         working-directory: ${{ steps.inspect.outputs.project_dir }}
         shell: bash
         run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          if [ "${{ steps.inspect.outputs.use_wrapper }}" = "true" ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon --stacktrace assembleDebug
+          else
+            gradle --no-daemon --stacktrace assembleDebug
+          fi
 
       - name: Upload APK and build reports
         if: always()
