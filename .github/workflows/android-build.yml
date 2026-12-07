@@ -151,6 +151,37 @@ jobs:
               out.write("use_wrapper=" + ("true" if use_wrapper else "false") + "\n")
           PY
 
+
+      - name: Preserve Android 5+ support with compatible Firebase Database
+        working-directory: ${{ steps.inspect.outputs.project_dir }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+
+          app_file = Path("app/build.gradle")
+          if not app_file.exists():
+              print("Expected app/build.gradle was not found.")
+              sys.exit(2)
+
+          source = app_file.read_text(encoding="utf-8")
+          marker = "FCB_RTDB_MINSDK21_COMPATIBILITY"
+          if marker not in source:
+              source += """
+
+          // FCB_RTDB_MINSDK21_COMPATIBILITY
+          // Firebase Realtime Database 22.x requires Android API 23.
+          // Keep this app's existing minSdk 21 by using RTDB 21.0.0.
+          configurations.configureEach {
+              resolutionStrategy.force "com.google.firebase:firebase-database:21.0.0"
+          }
+          """
+              app_file.write_text(source, encoding="utf-8")
+
+          print("Applied Firebase Realtime Database 21.0.0 compatibility override to the temporary build copy.")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -191,16 +222,28 @@ jobs:
             "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "build-tools;${{ steps.inspect.outputs.build_tools }}"
           fi
 
+      - name: Generate Gradle wrapper
+        working-directory: ${{ steps.inspect.outputs.project_dir }}
+        shell: bash
+        run: |
+          if [ "${{ steps.inspect.outputs.use_wrapper }}" != "true" ]; then
+            gradle wrapper --gradle-version "${{ steps.inspect.outputs.gradle_version }}" --distribution-type bin
+          fi
+          chmod +x ./gradlew
+
       - name: Build debug APK
         working-directory: ${{ steps.inspect.outputs.project_dir }}
         shell: bash
         run: |
-          if [ "${{ steps.inspect.outputs.use_wrapper }}" = "true" ]; then
-            chmod +x ./gradlew
-            ./gradlew --no-daemon --stacktrace assembleDebug
-          else
-            gradle --no-daemon --stacktrace assembleDebug
-          fi
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Package prepared Android Studio project
+        if: success()
+        working-directory: ${{ steps.inspect.outputs.project_dir }}
+        shell: bash
+        run: |
+          zip -qr "$GITHUB_WORKSPACE/FireCloud-AndroidStudio-ready.zip" . \
+            -x "build/*" "*/build/*" ".gradle/*" "*/.gradle/*" "*.apk"
 
       - name: Upload APK and build reports
         if: always()
@@ -209,6 +252,7 @@ jobs:
           name: fire-cloud-android-build
           path: |
             unpacked/**/build/outputs/apk/**/*.apk
+            FireCloud-AndroidStudio-ready.zip
             unpacked/**/build/reports/**
           if-no-files-found: warn
           retention-days: 7
