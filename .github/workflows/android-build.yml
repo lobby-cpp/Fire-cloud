@@ -210,14 +210,14 @@ jobs:
           source = manifest.read_text(encoding="utf-8")
 
           # The exported project names an Application subclass that does not exist.
-          source, app_count = re.subn(r'\\s+android:name="\\.SketchApplication"', '', source)
+          source, app_count = re.subn(r'\s+android:name="\.SketchApplication"', '', source)
           if app_count != 1:
               print("Expected exactly one missing .SketchApplication declaration; found", app_count)
               sys.exit(2)
 
           # This Activity is also declared but has no implementation in the project.
           source, debug_count = re.subn(
-              r'\\s*<activity\\b(?=[^>]*android:name="\\.DebugActivity")[^>]*/>',
+              r'\s*<activity\\b(?=[^>]*android:name="\.DebugActivity")[^>]*/>',
               '',
               source,
               flags=re.DOTALL
