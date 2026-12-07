@@ -193,6 +193,48 @@ jobs:
           print("Applied Firebase minSdk 21 compatibility and SwipeRefreshLayout dependency to the temporary build copy.")
           PY
 
+      - name: Fix missing Android application classes in manifest
+        working-directory: ${{ steps.inspect.outputs.project_dir }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          manifest = Path("app/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              print("AndroidManifest.xml was not found.")
+              sys.exit(2)
+
+          source = manifest.read_text(encoding="utf-8")
+
+          # The exported project names an Application subclass that does not exist.
+          source, app_count = re.subn(r'\\s+android:name="\\.SketchApplication"', '', source)
+          if app_count != 1:
+              print("Expected exactly one missing .SketchApplication declaration; found", app_count)
+              sys.exit(2)
+
+          # This Activity is also declared but has no implementation in the project.
+          source, debug_count = re.subn(
+              r'\\s*<activity\\b(?=[^>]*android:name="\\.DebugActivity")[^>]*/>',
+              '',
+              source,
+              flags=re.DOTALL
+          )
+          if debug_count != 1:
+              print("Expected exactly one missing .DebugActivity declaration; found", debug_count)
+              sys.exit(2)
+
+          manifest.write_text(source, encoding="utf-8")
+          check = manifest.read_text(encoding="utf-8")
+          if '.SketchApplication' in check or '.DebugActivity' in check:
+              print("Manifest validation failed: missing class declarations remain.")
+              sys.exit(2)
+
+          print("Removed only the two manifest declarations for missing classes.")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
