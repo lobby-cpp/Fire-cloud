@@ -217,7 +217,7 @@ jobs:
 
           # This Activity is also declared but has no implementation in the project.
           source, debug_count = re.subn(
-              r'\s*<activity\\b(?=[^>]*android:name="\.DebugActivity")[^>]*/>',
+              r'\s*<activity\b(?=[^>]*android:name="\.DebugActivity")[^>]*/>',
               '',
               source,
               flags=re.DOTALL
