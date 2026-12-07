@@ -44,7 +44,7 @@ h1 span{background:linear-gradient(100deg,#fff4a8,#ffd21a 48%,#ff8b00);color:tra
 .phone{width:100%;max-width:265px;margin:0 auto;aspect-ratio:715/1152;padding:6px;border-radius:29px;background:#07060b;border:1px solid #777;box-shadow:0 11px 26px #0008;overflow:hidden}
 .phone-screen{height:100%;width:100%;overflow:hidden;border-radius:21px;position:relative;font-family:Arial,Helvetica,sans-serif}
 .status{height:4.3%;min-height:13px;padding:2px 7px 0;display:flex;justify-content:space-between;font-size:clamp(6px,.66vw,9px);font-weight:700;color:#fff;background:#10091c}
-.screen-splash{background:#151317;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9%;text-align:center}
+.screen-splash{background:#151317;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9%;text-align:center;position:relative}.screen-splash .status{position:absolute;top:0;left:0;right:0}
 .screen-splash .mark{width:44%;height:auto}.splash-word{font-size:clamp(10px,1.35vw,17px);font-weight:900;font-style:italic;letter-spacing:-.04em;color:#fff}.splash-word span{color:#ffc51b}
 .screen-home{background:linear-gradient(160deg,#271449,#1a0d31 85%);padding:0 3.5%;color:#fff}
 .notice-row{display:flex;align-items:center;gap:5px;height:9%;padding:4px 0}
@@ -67,7 +67,7 @@ h1 span{background:linear-gradient(100deg,#fff4a8,#ffd21a 48%,#ff8b00);color:tra
 .info-card{border:1px solid #564077;border-radius:12px;padding:9px 10px;margin-top:7px;background:#201735}
 .info-card b{display:block;color:#ffd23c;font-size:1.16em;margin-bottom:4px}
 .modal-actions{display:flex;gap:6px;margin-top:8px}.modal-actions span{flex:1;text-align:center;padding:9px 2px;border-radius:10px;background:#6231a0;color:white;font-weight:800}.modal-actions span+span{background:#ffc21b;color:#21102e}
-.screen-offers{background:#21133a;padding:3%;display:flex;align-items:center;justify-content:center}
+.screen-offers{background:#21133a;padding:8% 3% 3%;display:flex;align-items:center;justify-content:center}
 .offers-panel{background:#fff;color:#263246;border-radius:18px;width:100%;padding:6%;font-size:clamp(6px,.78vw,10px);line-height:1.35;box-shadow:0 10px 26px #0006}
 .new-mark{width:41px;height:41px;display:grid;place-items:center;border-radius:50%;margin:0 auto 8px;background:#d91434;color:white;font-size:1.05em;font-weight:900}
 .offers-panel h3{text-align:center;font-size:1.9em;line-height:1.1;margin:0 0 4px;color:#243143}
@@ -133,7 +133,7 @@ footer{border-top:1px solid #ffffff18;padding:25px 0 32px;color:#a99bb5;font-siz
    <div class="pay-footer"><span class="shield">⬟</span><span>Secure &amp; Trusted Payment<br>Powered by Paystack</span><span class="paystack">▰ paystack</span></div>
   </div></div><figcaption>Home &amp; bundle balance</figcaption></figure>
   <figure class="shot"><div class="phone"><div class="phone-screen screen-info">
-   <div class="dim-home"></div><div class="modal">
+   <div class="status" style="position:absolute;top:0;left:0;right:0;z-index:2"><span>10:45 ◉ ▣</span><span>4G ▴ 100%</span></div><div class="dim-home"></div><div class="modal">
     <div class="modal-head"><strong>FIRE CLOUD</strong><small>IMPORTANT CUSTOMER INFORMATION</small></div>
     <div class="info-card"><b>Please Note:</b>These offers are for MTN Ghana users only.<br><br>Please do not purchase if MTN Ghana is not the provider to redeem.</div>
     <div class="info-card"><b>01 &nbsp; PAYMENT SECURITY</b>All payments are well secured through our Paystack integration.<br><br>We recommend using your real email address so you can receive your payment receipts.</div>
